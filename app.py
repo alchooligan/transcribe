@@ -21,19 +21,41 @@ def transcribe_worker(job_id, file_path):
     """Background worker for transcription"""
     jobs[job_id]['status'] = 'processing'
     jobs[job_id]['started'] = time.time()
+    audio_path = None
 
     try:
-        result = model.transcribe(file_path)
+        # Extract audio first to avoid whisper ffmpeg issues
+        audio_path = file_path.rsplit('.', 1)[0] + '_audio.wav'
+
+        import subprocess
+        ffmpeg_cmd = [
+            'ffmpeg', '-i', file_path, '-vn', '-acodec', 'pcm_s16le',
+            '-ar', '16000', '-ac', '1', '-y', audio_path
+        ]
+        result = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)
+
+        if result.returncode != 0 or not os.path.exists(audio_path):
+            raise Exception(f"ffmpeg failed to extract audio: {result.stderr[:200]}")
+
+        # Check if audio file has content
+        if os.path.getsize(audio_path) < 1000:
+            raise Exception("Audio extraction produced empty file - video may have no audio track")
+
+        # Transcribe the extracted audio
+        transcription = model.transcribe(audio_path)
         jobs[job_id]['status'] = 'done'
-        jobs[job_id]['text'] = result['text']
+        jobs[job_id]['text'] = transcription['text']
         jobs[job_id]['finished'] = time.time()
+
     except Exception as e:
         jobs[job_id]['status'] = 'error'
         jobs[job_id]['error'] = str(e)
     finally:
-        # Clean up temp file
+        # Clean up temp files
         if os.path.exists(file_path):
             os.remove(file_path)
+        if audio_path and os.path.exists(audio_path):
+            os.remove(audio_path)
 
 HTML_PAGE = '''
 <!DOCTYPE html>
