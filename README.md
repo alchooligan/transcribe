@@ -14,7 +14,7 @@ needed transcripts from videos without uploading them somewhere or paying per mi
 
 ```bash
 # clone it
-git clone https://github.com/YOUR_USERNAME/transcribe.git
+git clone https://github.com/alchooligan/transcribe.git
 cd transcribe
 
 # install deps
